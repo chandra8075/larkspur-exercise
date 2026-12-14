@@ -13,12 +13,67 @@ from typing import Any, Dict, List
 from support import (MODEL, SYSTEM_PROMPT, call_local, execute_tool, mcp_client,
                      new_session, next_available_day, record_tool_result,
                      runtime_preamble)
-
+from support.mock_backend import load_flights
+#-----------------
+#additional tools
+def seats_left(flight_no, date, pax_count=1, cabin="Y"):
+    for row in load_flights():
+        if row["flight_no"] == flight_no and row["date"] == date:
+            return {
+            "seats_left_Y": row["seats_left_Y"],
+            "seats_left_J": row["seats_left_J"],
+        }
+    return {"error": "flight not found"}
+#---------------------- End ---------------
 MAX_TOOL_CALLS = 8  # Larkspur's own build capped the loop here; then a human takes over.
 
 TONE_ADDENDUM = ""                       # ✏️ Build 4, step 4.1, intelligence goal
-EXTRA_TOOLS: List[Dict[str, Any]] = []   # ✏️ Build 2, step 2.1: schemas for the tools you add
-LOCAL_TOOLS: Dict[str, Any] = {}         # ✏️ Build 2, step 2.1: the functions behind them
+EXTRA_TOOLS: List[Dict[str, Any]] = [
+    {
+        "name": "next_available_day",
+        "description": (
+            "Find the earliest date on or after a given date that has any open "
+            "seat on a ROUTE (origin to destination). Use when the customer has "
+            "no specific flight in mind and asks things like 'when can I next fly "
+            "from X to Y?' or 'what's the soonest day with availability?'. "
+            "Do NOT use when the customer names a specific flight number or asks "
+            "whether a particular flight has room for their party; use seats_left "
+            "for that. Returns a date, not a seat count."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "origin": {"type": "string", "description": "Origin airport code, e.g. SFO"},
+                "dest":   {"type": "string", "description": "Destination airport code, e.g. JFK"},
+                "date":   {"type": "string", "description": "Start of search window, YYYY-MM-DD"},
+                "cabin":  {"type": "string", "description": "Optional cabin class"},
+            },
+            "required": ["origin", "dest", "date"],
+        },
+    },
+    {
+        "name": "seats_left",
+        "description": (
+            "Check how many seats remain on ONE SPECIFIC Larkspur flight on a "
+            "given date. Use when the customer asks whether a named flight has "
+            "room for their party (e.g. 'are there 3 seats on LK204 on March 5?'). "
+            "Requires flight_no and date; if you don't have the flight number, ask "
+            "the customer or look it up first rather than guessing. "
+            "Do NOT use to find the next day with availability on a route; use "
+            "next_available_day for that. Returns a seat count for that flight only."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "flight_no": {"type": "string", "description": "Flight number, e.g. LK204"},
+                "date":      {"type": "string", "description": "Flight date, YYYY-MM-DD"},
+                "pax_count": {"type": "integer", "description": "Number of passengers in the party"},
+            },
+            "required": ["flight_no", "date"],
+        },
+    },
+]  # ✏️ Build 2, step 2.1: schemas for the tools you add
+LOCAL_TOOLS: Dict[str, Any] = {"next_available_day": next_available_day,"seats_left": seats_left}         # ✏️ Build 2, step 2.1: the functions behind them
 
 
 def text_of(response) -> str:
@@ -223,3 +278,5 @@ def build_tools() -> List[Dict[str, Any]]:                 # ✏️ Build 1, ste
             },
         },
     ]
+
+
