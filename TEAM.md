@@ -16,4 +16,4 @@ decides in the moment who does what.
 - dhruv bajpai
 - seemaana chankar
 - Manoj Balakrishnan
-- 
+- Faujiya Mandrupkar
