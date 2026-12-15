@@ -24,33 +24,54 @@ def seats_left(flight_no, date, pax_count=1, cabin="Y"):
             "seats_left_J": row["seats_left_J"],
         }
     return {"error": "flight not found"}
+
+from pathlib import Path
+from functools import lru_cache
+import re as _re
+
+
+@lru_cache(maxsize=1)
+def _handbook_sections():
+    root = Path(__file__).parent
+    path = next((p for p in root.rglob("fare_rules_excerpt.md") if ".venv" not in p.parts), None)
+    if path is None:
+        return None
+    sections, title, body = [], "Handbook", []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if line.startswith("#"):
+            if "".join(body).strip():
+                sections.append((title, "\n".join(body).strip()))
+            title, body = line.lstrip("#").strip(), []
+        else:
+            body.append(line)
+    if "".join(body).strip():
+        sections.append((title, "\n".join(body).strip()))
+    return sections
+
+
+def fare_rules(topic):
+    sections = _handbook_sections()
+    if sections is None:
+        return {"error": "fare_rules_excerpt.md not found in the repo"}
+    words = [w for w in _re.findall(r"[a-z]+", str(topic).lower()) if len(w) > 3]
+    scored = []
+    for title, body in sections:
+        text = (title + " " + body).lower()
+        score = sum(text.count(w) for w in words)
+        if score:
+            scored.append((score, title, body))
+    if not scored:
+        return {"covered": False, "topic": topic,
+                "note": "The handbook excerpt does not cover this. Do not guess a rule.",
+                "sections_available": [t for t, _ in sections]}
+    scored.sort(key=lambda s: -s[0])
+    return {"covered": True, "topic": topic, "source": "fare_rules_excerpt.md",
+            "quote_exactly": [{"section": t, "rule_text": b} for _, t, b in scored[:3]]}
 #---------------------- End ---------------
 MAX_TOOL_CALLS = 8  # Larkspur's own build capped the loop here; then a human takes over.
 
 TONE_ADDENDUM = ""                       # ✏️ Build 4, step 4.1, intelligence goal
 EXTRA_TOOLS: List[Dict[str, Any]] = [
-    {
-        "name": "next_available_day",
-        "description": (
-            "Find the earliest date on or after a given date that has any open "
-            "seat on a ROUTE (origin to destination). Use when the customer has "
-            "no specific flight in mind and asks things like 'when can I next fly "
-            "from X to Y?' or 'what's the soonest day with availability?'. "
-            "Do NOT use when the customer names a specific flight number or asks "
-            "whether a particular flight has room for their party; use seats_left "
-            "for that. Returns a date, not a seat count."
-        ),
-        "input_schema": {
-            "type": "object",
-            "properties": {
-                "origin": {"type": "string", "description": "Origin airport code, e.g. SFO"},
-                "dest":   {"type": "string", "description": "Destination airport code, e.g. JFK"},
-                "date":   {"type": "string", "description": "Start of search window, YYYY-MM-DD"},
-                "cabin":  {"type": "string", "description": "Optional cabin class"},
-            },
-            "required": ["origin", "dest", "date"],
-        },
-    },
     {
         "name": "seats_left",
         "description": (
@@ -73,8 +94,7 @@ EXTRA_TOOLS: List[Dict[str, Any]] = [
         },
     },
 ]  # ✏️ Build 2, step 2.1: schemas for the tools you add
-# LOCAL_TOOLS: Dict[str, Any] = {"next_available_day": next_available_day,"seats_left": seats_left}         # ✏️ Build 2, step 2.1: the functions behind them
-LOCAL_TOOLS: Dict[str, Any] = {}         # ✏️ Build 2, step 2.1: the functions behind them
+LOCAL_TOOLS: Dict[str, Any] = {"seats_left": seats_left}         # ✏️ Build 2, step 2.1: the functions behind them
 
 
 def text_of(response) -> str:
@@ -137,12 +157,26 @@ def run_agent(pnr: str, last_name: str, message: str) -> str:            # ✏�
     return text_of(response)
 
 
+# When to reach for each MCP tool. Added in front of the server's own description.
+MCP_HINTS: Dict[str, str] = {
+    "next_available_day": (
+        "Use this for ANY question about WHEN the customer can fly again (first, earliest "
+        "or soonest day with a seat), including right after a cancellation. "
+        "search_alternatives only looks at the original date; this searches forward day by day. "
+    ),
+    "fare_rules": (
+        "Use this whenever the customer asks WHY they do or do not get something "
+        "(hotel, meal, refund): call it after check_policy so the reply quotes the Handbook rule. "
+    ),
+}
+
+
 def tool_list() -> List[Dict[str, Any]]:                   # ✏️ Build 2, step 2.2
     """Given. Exactly what Claude is offered on every turn; run.py --show-tools
     prints this list."""
-    remote_tool=mcp_client.tools()
-    # return build_tools() + EXTRA_TOOLS
-    return build_tools() + remote_tool
+    mcp_tools = [dict(t, description=MCP_HINTS.get(t["name"], "") + t["description"])
+                 for t in mcp_client.tools()]
+    return build_tools() + EXTRA_TOOLS + mcp_tools
 
 
 # ──────────────────────────────────────────────────────────────────────────────
