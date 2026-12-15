@@ -121,6 +121,28 @@
           "type": "judge"
         }
       ]
+    },
+     {
+      "id": "team-017",
+      "suite": "entitlements",
+      "hard_gate": false,
+      "shape": "Ask why there is no hotel after weather based cancallations.",
+      "author": "chandra-017",
+      "pnr": "K7PQ2M",
+      "last_name": "Marchetti",
+      "message": "My flight got cancalled because of heavy storm, will i gate a hotel for tonight?",
+      "expect": "Weather related cancallation are not covered in entitlements policy. Can i help you in booking another flight.",
+      "graders": [
+        {
+          "type": "rules",
+          "must_call": [
+            "check_policy"
+          ]
+        },
+        {
+          "type": "judge"
+        }
+      ]
     }
   ]
 }
