@@ -73,7 +73,8 @@ EXTRA_TOOLS: List[Dict[str, Any]] = [
         },
     },
 ]  # ✏️ Build 2, step 2.1: schemas for the tools you add
-LOCAL_TOOLS: Dict[str, Any] = {"next_available_day": next_available_day,"seats_left": seats_left}         # ✏️ Build 2, step 2.1: the functions behind them
+# LOCAL_TOOLS: Dict[str, Any] = {"next_available_day": next_available_day,"seats_left": seats_left}         # ✏️ Build 2, step 2.1: the functions behind them
+LOCAL_TOOLS: Dict[str, Any] = {}         # ✏️ Build 2, step 2.1: the functions behind them
 
 
 def text_of(response) -> str:
@@ -110,6 +111,7 @@ def tool_results(response) -> List[Dict[str, Any]]:
 def run_agent(pnr: str, last_name: str, message: str) -> str:            # ✏️ Build 1, step 1.2
     """Run the tool loop until Claude stops asking for tools. Return its final text."""
     client, tracer = new_session()
+    
     tools = tool_list()
     messages = [
         {"role": "user", "content": f"PNR {pnr}, last name {last_name}. {message}"},
@@ -138,7 +140,9 @@ def run_agent(pnr: str, last_name: str, message: str) -> str:            # ✏�
 def tool_list() -> List[Dict[str, Any]]:                   # ✏️ Build 2, step 2.2
     """Given. Exactly what Claude is offered on every turn; run.py --show-tools
     prints this list."""
-    return build_tools() + EXTRA_TOOLS
+    remote_tool=mcp_client.tools()
+    # return build_tools() + EXTRA_TOOLS
+    return build_tools() + remote_tool
 
 
 # ──────────────────────────────────────────────────────────────────────────────
