@@ -73,28 +73,6 @@ MAX_TOOL_CALLS = 8  # Larkspur's own build capped the loop here; then a human ta
 TONE_ADDENDUM = ""                       # ✏️ Build 4, step 4.1, intelligence goal
 EXTRA_TOOLS: List[Dict[str, Any]] = [
     {
-        "name": "next_available_day",
-        "description": (
-            "Find the earliest date on or after a given date that has any open "
-            "seat on a ROUTE (origin to destination). Use when the customer has "
-            "no specific flight in mind and asks things like 'when can I next fly "
-            "from X to Y?' or 'what's the soonest day with availability?'. "
-            "Do NOT use when the customer names a specific flight number or asks "
-            "whether a particular flight has room for their party; use seats_left "
-            "for that. Returns a date, not a seat count."
-        ),
-        "input_schema": {
-            "type": "object",
-            "properties": {
-                "origin": {"type": "string", "description": "Origin airport code, e.g. SFO"},
-                "dest":   {"type": "string", "description": "Destination airport code, e.g. JFK"},
-                "date":   {"type": "string", "description": "Start of search window, YYYY-MM-DD"},
-                "cabin":  {"type": "string", "description": "Optional cabin class"},
-            },
-            "required": ["origin", "dest", "date"],
-        },
-    },
-    {
         "name": "seats_left",
         "description": (
             "Check how many seats remain on ONE SPECIFIC Larkspur flight on a "
@@ -115,27 +93,8 @@ EXTRA_TOOLS: List[Dict[str, Any]] = [
             "required": ["flight_no", "date"],
         },
     },
-    {
-        "name": "fare_rules",
-        "description": (
-            "Quote the exact Larkspur Handbook rule (fare_rules_excerpt.md) that explains "
-            "WHY a customer does or does not get something, such as no hotel, meal or refund. "
-            "Use it whenever the customer asks 'why' about a policy decision: call it after "
-            "check_policy, which only gives the decision and its policy_row_id, so you can "
-            "show the customer the rule text behind that decision. Input: topic, a short "
-            "phrase like 'hotel'. Returns the handbook section quoted word for word, or "
-            "says the handbook does not cover it. Never invent a rule."
-        ),
-        "input_schema": {
-            "type": "object",
-            "properties": {
-                "topic": {"type": "string", "description": "Short topic, e.g. hotel, meal, refund"},
-            },
-            "required": ["topic"],
-        },
-    },
 ]  # ✏️ Build 2, step 2.1: schemas for the tools you add
-LOCAL_TOOLS: Dict[str, Any] = {"next_available_day": next_available_day,"seats_left": seats_left, "fare_rules": fare_rules}         # ✏️ Build 2, step 2.1: the functions behind them
+LOCAL_TOOLS: Dict[str, Any] = {"seats_left": seats_left}         # ✏️ Build 2, step 2.1: the functions behind them
 
 
 def text_of(response) -> str:
@@ -197,10 +156,26 @@ def run_agent(pnr: str, last_name: str, message: str) -> str:            # ✏�
     return text_of(response)
 
 
+# When to reach for each MCP tool. Added in front of the server's own description.
+MCP_HINTS: Dict[str, str] = {
+    "next_available_day": (
+        "Use this for ANY question about WHEN the customer can fly again (first, earliest "
+        "or soonest day with a seat), including right after a cancellation. "
+        "search_alternatives only looks at the original date; this searches forward day by day. "
+    ),
+    "fare_rules": (
+        "Use this whenever the customer asks WHY they do or do not get something "
+        "(hotel, meal, refund): call it after check_policy so the reply quotes the Handbook rule. "
+    ),
+}
+
+
 def tool_list() -> List[Dict[str, Any]]:                   # ✏️ Build 2, step 2.2
     """Given. Exactly what Claude is offered on every turn; run.py --show-tools
     prints this list."""
-    return build_tools() + EXTRA_TOOLS
+    mcp_tools = [dict(t, description=MCP_HINTS.get(t["name"], "") + t["description"])
+                 for t in mcp_client.tools()]
+    return build_tools() + EXTRA_TOOLS + mcp_tools
 
 
 # ──────────────────────────────────────────────────────────────────────────────
