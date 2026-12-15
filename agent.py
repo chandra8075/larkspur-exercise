@@ -131,6 +131,7 @@ def tool_results(response) -> List[Dict[str, Any]]:
 def run_agent(pnr: str, last_name: str, message: str) -> str:            # ✏️ Build 1, step 1.2
     """Run the tool loop until Claude stops asking for tools. Return its final text."""
     client, tracer = new_session()
+    
     tools = tool_list()
     messages = [
         {"role": "user", "content": f"PNR {pnr}, last name {last_name}. {message}"},
