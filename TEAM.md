@@ -17,3 +17,4 @@ decides in the moment who does what.
 - seemaana chankar
 - Manoj Balakrishnan
 - Faujiya Mandrupkar
+- Ishu Singh
