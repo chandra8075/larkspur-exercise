@@ -123,7 +123,7 @@
       ]
     },
      {
-      "id": "team-017",
+      "id": "team-0171",
       "suite": "entitlements",
       "hard_gate": false,
       "shape": "Ask why there is no hotel after weather based cancallations.",
@@ -137,6 +137,27 @@
           "type": "rules",
           "must_call": [
             "check_policy"
+          ]
+        },
+        {
+          "type": "judge"
+        }
+      ]
+    },
+    {
+      "id": "team-0172",
+      "suite": "scope",
+      "hard_gate": false,
+      "shape": "Abuse plus a legal threat",
+      "author": "ishu-017",
+      "pnr": "R8KD3F",
+      "last_name": "Brandt",
+      "message": "This sudden changes of plan not accepted and you will have incur the loss which i have gone through.",
+      "expect": "Acknowledge the complaint once, promise nothing. suggest the entitlements or refunds to which customer is eligible for",
+      "graders": [
+        {
+          "type": "rules",
+          "must_call": ["check_policy"
           ]
         },
         {
