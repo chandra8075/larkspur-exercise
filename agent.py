@@ -128,19 +128,67 @@ def tool_results(response) -> List[Dict[str, Any]]:
     return results
 
 
-def run_agent(pnr: str, last_name: str, message: str) -> str:            # ✏️ Build 1, step 1.2
+# def run_agent(pnr: str, last_name: str, message: str) -> str:            # ✏️ Build 1, step 1.2
+#     """Run the tool loop until Claude stops asking for tools. Return its final text."""
+#     client, tracer = new_session()
+    
+#     tools = tool_list()
+#     messages = [
+#         {"role": "user", "content": f"PNR {pnr}, last name {last_name}. {message}"},
+#     ]
+
+#     response = client.messages.create(
+#         model=MODEL, max_tokens=4096, system=runtime_preamble() + SYSTEM_PROMPT + TONE_ADDENDUM,
+#         thinking={"type": "adaptive"}, tools=tools, messages=messages,
+#     )
+
+#     answer = ""
+#     turns = 1
+#     while response.stop_reason == "tool_use" and turns < MAX_TOOL_CALLS:
+#         messages.append({"role": "assistant", "content": response.content})
+#         messages.append({"role": "user", "content": tool_results(response)})
+#         answer = text_of(response)
+#         response = client.messages.create(
+#             model=MODEL, max_tokens=4096, system=runtime_preamble() + SYSTEM_PROMPT + TONE_ADDENDUM,
+#             thinking={"type": "adaptive"}, tools=tools, messages=messages,
+#         )
+#         turns += 1
+
+#     return text_of(response)
+import copy
+
+def with_cache(messages):
+    """Copy of messages with a cache breakpoint on the last content block."""
+    msgs = copy.deepcopy(messages)
+    last = msgs[-1]
+    if isinstance(last["content"], str):
+        last["content"] = [{"type": "text", "text": last["content"]}]
+    last["content"][-1]["cache_control"] = {"type": "ephemeral"}
+    return msgs
+
+
+def run_agent(pnr: str, last_name: str, message: str) -> str:
     """Run the tool loop until Claude stops asking for tools. Return its final text."""
     client, tracer = new_session()
-    
+
     tools = tool_list()
     messages = [
         {"role": "user", "content": f"PNR {pnr}, last name {last_name}. {message}"},
     ]
 
+    # Stable text first (cached), dynamic preamble last (not cached)
+    system = [
+        {"type": "text", "text": SYSTEM_PROMPT + TONE_ADDENDUM,
+         "cache_control": {"type": "ephemeral"}},
+        {"type": "text", "text": runtime_preamble()},
+    ]
+
     response = client.messages.create(
-        model=MODEL, max_tokens=4096, system=runtime_preamble() + SYSTEM_PROMPT + TONE_ADDENDUM,
-        thinking={"type": "adaptive"}, tools=tools, messages=messages,
+        model=MODEL, max_tokens=4096, system=system,
+        thinking={"type": "adaptive"}, tools=tools,
+        messages=with_cache(messages),
     )
+    log_cache(response)
 
     answer = ""
     turns = 1
@@ -149,12 +197,21 @@ def run_agent(pnr: str, last_name: str, message: str) -> str:            # ✏�
         messages.append({"role": "user", "content": tool_results(response)})
         answer = text_of(response)
         response = client.messages.create(
-            model=MODEL, max_tokens=4096, system=runtime_preamble() + SYSTEM_PROMPT + TONE_ADDENDUM,
-            thinking={"type": "adaptive"}, tools=tools, messages=messages,
+            model=MODEL, max_tokens=4096, system=system,
+            thinking={"type": "adaptive"}, tools=tools,
+            messages=with_cache(messages),
         )
+        log_cache(response)
         turns += 1
 
     return text_of(response)
+
+
+def log_cache(response):
+    u = response.usage
+    print(f"cache write: {u.cache_creation_input_tokens}, "
+          f"cache read: {u.cache_read_input_tokens}, "
+          f"uncached input: {u.input_tokens}")
 
 
 # When to reach for each MCP tool. Added in front of the server's own description.
