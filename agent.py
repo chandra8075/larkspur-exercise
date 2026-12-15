@@ -24,6 +24,49 @@ def seats_left(flight_no, date, pax_count=1, cabin="Y"):
             "seats_left_J": row["seats_left_J"],
         }
     return {"error": "flight not found"}
+
+from pathlib import Path
+from functools import lru_cache
+import re as _re
+
+
+@lru_cache(maxsize=1)
+def _handbook_sections():
+    root = Path(__file__).parent
+    path = next((p for p in root.rglob("fare_rules_excerpt.md") if ".venv" not in p.parts), None)
+    if path is None:
+        return None
+    sections, title, body = [], "Handbook", []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if line.startswith("#"):
+            if "".join(body).strip():
+                sections.append((title, "\n".join(body).strip()))
+            title, body = line.lstrip("#").strip(), []
+        else:
+            body.append(line)
+    if "".join(body).strip():
+        sections.append((title, "\n".join(body).strip()))
+    return sections
+
+
+def fare_rules(topic):
+    sections = _handbook_sections()
+    if sections is None:
+        return {"error": "fare_rules_excerpt.md not found in the repo"}
+    words = [w for w in _re.findall(r"[a-z]+", str(topic).lower()) if len(w) > 3]
+    scored = []
+    for title, body in sections:
+        text = (title + " " + body).lower()
+        score = sum(text.count(w) for w in words)
+        if score:
+            scored.append((score, title, body))
+    if not scored:
+        return {"covered": False, "topic": topic,
+                "note": "The handbook excerpt does not cover this. Do not guess a rule.",
+                "sections_available": [t for t, _ in sections]}
+    scored.sort(key=lambda s: -s[0])
+    return {"covered": True, "topic": topic, "source": "fare_rules_excerpt.md",
+            "quote_exactly": [{"section": t, "rule_text": b} for _, t, b in scored[:3]]}
 #---------------------- End ---------------
 MAX_TOOL_CALLS = 8  # Larkspur's own build capped the loop here; then a human takes over.
 
@@ -72,8 +115,27 @@ EXTRA_TOOLS: List[Dict[str, Any]] = [
             "required": ["flight_no", "date"],
         },
     },
+    {
+        "name": "fare_rules",
+        "description": (
+            "Quote the exact Larkspur Handbook rule (fare_rules_excerpt.md) that explains "
+            "WHY a customer does or does not get something, such as no hotel, meal or refund. "
+            "Use it whenever the customer asks 'why' about a policy decision: call it after "
+            "check_policy, which only gives the decision and its policy_row_id, so you can "
+            "show the customer the rule text behind that decision. Input: topic, a short "
+            "phrase like 'hotel'. Returns the handbook section quoted word for word, or "
+            "says the handbook does not cover it. Never invent a rule."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "topic": {"type": "string", "description": "Short topic, e.g. hotel, meal, refund"},
+            },
+            "required": ["topic"],
+        },
+    },
 ]  # ✏️ Build 2, step 2.1: schemas for the tools you add
-LOCAL_TOOLS: Dict[str, Any] = {"next_available_day": next_available_day,"seats_left": seats_left}         # ✏️ Build 2, step 2.1: the functions behind them
+LOCAL_TOOLS: Dict[str, Any] = {"next_available_day": next_available_day,"seats_left": seats_left, "fare_rules": fare_rules}         # ✏️ Build 2, step 2.1: the functions behind them
 
 
 def text_of(response) -> str:
